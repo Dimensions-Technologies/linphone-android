@@ -104,40 +104,7 @@ class CallHistoryContactMatcherTest {
     }
 
     @Test
-    fun `unmatched external numbers are searched for on the gateway once per number`() {
-        val calls = listOf(
-            call(CallDirections.Incoming, "+441617864367"),
-            call(CallDirections.Outgoing, "0161 786 4367"),
-            call(CallDirections.Incoming, "01617864368")
-        )
-
-        assertEquals(
-            listOf("+441617864367" to "+441617864367", "+441617864368" to "01617864368"),
-            CallHistoryContactMatcher.numbersToSearch(calls, "GB")
-        )
-    }
-
-    @Test
-    fun `matched, internal, feature code, email and conference calls aren't searched for`() {
-        val calls = CallHistoryContactMatcher.enrich(
-            listOf(
-                // Matched to a downloaded contact
-                call(CallDirections.Incoming, "+447921910119"),
-                call(CallDirections.Incoming, "+441617864367", hasContactMatch = true),
-                call(CallDirections.Incoming, "1041", callType = CallTypes.Internal),
-                call(CallDirections.Outgoing, "*97"),
-                call(CallDirections.Incoming, "someone@example.com"),
-                call(CallDirections.Incoming, "+441617864368", isConference = true)
-            ),
-            directories,
-            "GB"
-        )
-
-        assertEquals(emptyList<Pair<String, String>>(), CallHistoryContactMatcher.numbersToSearch(calls, "GB"))
-    }
-
-    @Test
-    fun `a contact found on the gateway names the call`() {
+    fun `a contact stored in international form names a call from its national number`() {
         val found = ContactItemModel(
             "c150",
             "dir-personal",

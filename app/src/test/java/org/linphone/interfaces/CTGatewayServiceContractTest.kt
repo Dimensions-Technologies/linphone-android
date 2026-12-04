@@ -19,6 +19,7 @@ import org.linphone.models.PbxParkingSlot
 import org.linphone.models.UserDeviceSettings
 import org.linphone.models.callhistory.CallTypes
 import org.linphone.models.callhistory.PbxType
+import org.linphone.models.contact.ContactDirectoryModel
 import org.linphone.models.contact.ContactDirectoryRules
 import org.linphone.models.contact.ContactItemRequest
 import org.linphone.models.contact.ContactItemRequestField
@@ -173,12 +174,35 @@ class CTGatewayServiceContractTest {
     fun `getDirectoryContacts maps contact fields`() = runBlocking {
         enqueueFixture("contactdirectories-items.json")
 
-        val contacts = gateway.getDirectoryContacts("dir-personal").body()!!
+        val contacts = gateway.getDirectoryContacts("dir-shared", 100).body()!!
 
-        assertRequest("GET", "/api/v1.0/contactdirectories/dir-personal/items?maxrecords=100")
+        assertRequest("GET", "/api/v1.0/contactdirectories/dir-shared/items?maxrecords=100")
         val contact = contacts.single()
         assertEquals("contact-1", contact.id)
         assertEquals("Chris Rawlinson", contact.fields.first { it.id == "fullName" }.value)
+    }
+
+    @Test
+    fun `the user's personal directory is fetched 1000 contacts at a time, other directories 100, as the web client`() = runBlocking {
+        enqueueFixture("contactdirectories-users-me.json")
+        val personal = ContactDirectoryRules.findPersonalDirectory(
+            gateway.doGetContactDirectories().execute().body()!!
+        )!!
+        server.takeRequest()
+        val shared = ContactDirectoryModel(
+            id = "dir-shared",
+            name = "Shared",
+            fields = emptyList(),
+            userRoleAssociations = emptyMap()
+        )
+
+        enqueueFixture("contactdirectories-items.json")
+        gateway.getDirectoryContacts(personal.id, ContactDirectoryRules.fetchedContactsLimit(personal))
+        assertRequest("GET", "/api/v1.0/contactdirectories/${personal.id}/items?maxrecords=1000")
+
+        enqueueFixture("contactdirectories-items.json")
+        gateway.getDirectoryContacts(shared.id, ContactDirectoryRules.fetchedContactsLimit(shared))
+        assertRequest("GET", "/api/v1.0/contactdirectories/dir-shared/items?maxrecords=100")
     }
 
     @Test

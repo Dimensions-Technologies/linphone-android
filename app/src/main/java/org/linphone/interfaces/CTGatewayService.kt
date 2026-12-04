@@ -87,10 +87,11 @@ interface CTGatewayService {
         @Query("maxrecords") maxRecords: Int = ContactDirectoryRules.FETCHED_CONTACTS_LIMIT
     ): Call<List<ContactItemModel>>
 
+    // maxRecords: ContactDirectoryRules.fetchedContactsLimit for the directory
     @GET("api/v1.0/contactdirectories/{directoryId}/items")
     suspend fun getDirectoryContacts(
         @Path("directoryId") directoryId: String,
-        @Query("maxrecords") maxRecords: Int = ContactDirectoryRules.FETCHED_CONTACTS_LIMIT
+        @Query("maxrecords") maxRecords: Int
     ): Response<List<ContactItemModel>>
 
     @GET("api/v1.0/contactdirectories/{directoryId}/items/{contactId}")
