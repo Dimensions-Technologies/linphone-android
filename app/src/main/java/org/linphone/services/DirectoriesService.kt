@@ -15,6 +15,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -305,7 +306,10 @@ class DirectoriesService(val context: Context) : DefaultLifecycleObserver {
 
     suspend fun getDirectoryContacts(directory: ContactDirectoryModel): List<ContactItemModel>? {
         return try {
-            val response = apiClient.getUCGatewayService().getDirectoryContacts(directory.id)
+            val response = apiClient.getUCGatewayService().getDirectoryContacts(
+                directory.id,
+                ContactDirectoryRules.fetchedContactsLimit(directory)
+            )
             if (!response.isSuccessful) {
                 Log.e("Failed to fetch contacts for directory ${directory.id}::${response.code()}")
                 return null
@@ -317,31 +321,48 @@ class DirectoriesService(val context: Context) : DefaultLifecycleObserver {
         }
     }
 
+    /** A gateway search for a number: the contact found, if any, and whether any directory's search failed. */
+    data class NumberSearchResult(val found: Pair<ContactDirectoryModel, ContactItemModel>?, val failed: Boolean)
+
     /**
-     * Searches the gateway for the directory contact with the number, as the Contacts search does,
-     * for a number the fetched contacts don't have: only the directories whose fetched contacts may
-     * be incomplete are searched (ContactDirectoryRules.partlyFetchedDirectories). The gateway's
-     * filter is loose, so its results are checked against the number in E.164 form. Null if no
-     * contact has it, or it isn't a number that can be searched for (numberSearchText); throws if a
-     * search failed.
+     * Searches the gateway for the directory contact with the number, as the web client's
+     * searchDirectoriesByPhone, for a number the fetched contacts don't have: only the directories
+     * whose fetched contacts may be incomplete are searched
+     * (ContactDirectoryRules.partlyFetchedDirectories), for the number's national significant number.
+     * The gateway's filter is loose, so its results are checked against the number in E.164 form. A
+     * directory whose search fails is left out and the result marked failed, so the others can still
+     * name the call. Nothing found if it isn't a number that can be searched for (numberSearchText).
      */
-    suspend fun searchContactByNumber(
-        number: String,
-        countryCode: String
-    ): Pair<ContactDirectoryModel, ContactItemModel>? {
-        val searchText = ContactDirectoryRules.numberSearchText(number, countryCode) ?: return null
+    suspend fun searchContactByNumber(number: String, countryCode: String): NumberSearchResult {
+        val searchText = ContactDirectoryRules.numberSearchText(number, countryCode)
+            ?: return NumberSearchResult(null, false)
         val directories = ContactDirectoryRules.partlyFetchedDirectories(
             UserGroupService.getInstance(context).currentDirectoryContacts()
         )
-        if (directories.isEmpty()) return null
+        if (directories.isEmpty()) return NumberSearchResult(null, false)
         val results = withContext(Dispatchers.IO) {
             coroutineScope {
                 directories
-                    .map { directory -> async { directory to searchDirectoryOrThrow(directory.id, searchText) } }
+                    .map { directory ->
+                        async {
+                            try {
+                                directory to searchDirectoryOrThrow(directory.id, searchText)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.e("Searching directory ${directory.id} for $number failed", e)
+                                null
+                            }
+                        }
+                    }
                     .awaitAll()
             }
         }
-        return ContactDirectoryRules.findContactAndDirectoryByPhone(results, number, countryCode)
+        val searched = results.filterNotNull()
+        return NumberSearchResult(
+            ContactDirectoryRules.findContactAndDirectoryByPhone(searched, number, countryCode),
+            failed = searched.size < results.size
+        )
     }
 
     private fun searchDirectoryOrThrow(id: String, searchText: String): List<ContactItemModel> {

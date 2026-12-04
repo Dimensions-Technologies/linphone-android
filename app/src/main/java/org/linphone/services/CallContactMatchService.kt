@@ -14,11 +14,9 @@ import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.subjects.BehaviorSubject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.linphone.LinphoneApplication.Companion.coreContext
 import org.linphone.R
 import org.linphone.core.Address
@@ -47,11 +45,11 @@ import org.linphone.utils.SipIdentity
  *   arriving after the INVITE); a hit goes first
  * - contacts the server matches (callMatchEvent, e.g. from a CRM) are added after, unless their
  *   directory is one the user can't see or is excluded
- * - unlike the web client, a number the fetched contacts don't have is also searched for on the
- *   gateway (searchServer, findDirectoryContactOnServer, which call history shares): only the first
- *   100 contacts of each directory are fetched, and the
- *   callMatchEvent naming one past them is lost if it's sent before the app subscribes, e.g. when
- *   it's woken by a push for the call
+ * - if the call is still unnamed 3 seconds after a number the fetched contacts don't have (no
+ *   callMatchEvent named it, e.g. it was sent before the app subscribed after a push woke it), the
+ *   directories fetched only in part are searched on the gateway for the number, once per number
+ *   (searchServer, as the web client's enrichCallWithRemoteMatch). Only live calls do this: lists
+ *   such as call history match local contacts only (WI 37871)
  * - matches are deduplicated by contact id, and only removed when the call's other party changes
  *   (CallPartyRules, e.g. after an attended transfer): they're for the old party
  * - the call is named after its first match: full name, else company
@@ -67,6 +65,10 @@ object CallContactMatchService {
 
     // Matches are kept a while after the call ends, for the missed call notification
     private const val RELEASED_CALL_RETENTION_MS = 60_000L
+
+    // How long the server's callMatchEvent gets to name a call before the gateway is searched for its
+    // number, as the web client's serverMatchWaitMs
+    private const val SERVER_MATCH_WAIT_MS = 3_000L
 
     private const val AVATAR_SIZE_PX = 256
 
@@ -97,10 +99,10 @@ object CallContactMatchService {
     private val pendingServerMatches = mutableMapOf<String, List<ContactMatch>>()
 
     // Gateway searches for numbers the fetched directory contacts don't have, by number in E.164
-    // form (ContactDirectoryRules.numberSearchKey): the contact found, else null. Shared by live calls
-    // and call history; dropped when the directory contacts reload. Main thread only.
-    private val serverSearches =
-        mutableMapOf<String, Deferred<Pair<ContactDirectoryModel, ContactItemModel>?>>()
+    // form (ContactDirectoryRules.numberSearchKey), "found nothing" included. Dropped when the
+    // directory contacts or directories reload (also on a contact change or user change), and a search
+    // where any directory failed isn't kept. Main thread only.
+    private val serverSearches = mutableMapOf<String, Deferred<DirectoriesService.NumberSearchResult>>()
 
     private var subscriptions = mutableListOf<Disposable>()
 
@@ -312,90 +314,90 @@ object CallContactMatchService {
     }
 
     /**
-     * Searches the gateway's directories for a number the fetched directory contacts don't have
-     * (DirectoriesService.searchContactByNumber), once per call and number, and adds the contact
-     * found as a directory match if the call still has the number. A search is shared by every call
-     * with the number until the directory contacts reload.
+     * For a number the fetched directory contacts don't have: once per call and number, waits
+     * SERVER_MATCH_WAIT_MS for the server's callMatchEvent, then, if the call is still unnamed,
+     * searches the gateway's directories for it (findDirectoryContactOnServer) and names the call
+     * after the contact found if it's still unnamed then. As the web client's
+     * enrichCallWithRemoteMatch.
      */
     private fun searchServer(call: Call, entry: CallMatches, number: String) {
         val countryCode = PhoneFormatterService.getInstance(context).getPbxCountryCode()
-        if (ContactDirectoryRules.numberSearchKey(number, countryCode) == null) return
+        val key = ContactDirectoryRules.numberSearchKey(number, countryCode) ?: return
         if (!entry.serverSearchedNumbers.add(number)) return
 
-        val callId = call.callLog.callId
-        coreContext.coroutineScope.launch {
-            val match = try {
-                findDirectoryContactOnServer(number, countryCode)
-                    ?.let { (directory, contact) -> ContactDirectoryRules.toContactMatch(directory, contact) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("[Contact Match] Call $callId: searching the directories for its number failed", e)
-                return@launch
-            }
-            if (match == null) return@launch
-            // The call may have ended long ago, or now be with someone else
-            if (calls[callId] !== entry || entry.number != number) return@launch
-
-            val current = entry.matches.value.orEmpty()
-            if (current.any { it.contactId == match.contactId }) return@launch
-            Log.i("[Contact Match] Call $callId matches ${match.displayName} (directory search)")
-            // A directory match goes first, as a local one does
-            val matches = listOf(match) + current
-            if (call.state in endedStates) {
-                // Kept for the missed call notification; the call's own are gone
-                entry.matches.onNext(matches)
-            } else {
-                update(call, matches)
-            }
-        }
+        val callId = call.callLog.callId ?: return
+        coreContext.handler.postDelayed(
+            {
+                if (!isStillUnnamed(callId, entry, key, countryCode)) return@postDelayed
+                coreContext.coroutineScope.launch {
+                    val match = findDirectoryContactOnServer(key, number, countryCode)
+                        ?.let { (directory, contact) -> ContactDirectoryRules.toContactMatch(directory, contact) }
+                        ?: return@launch
+                    if (!isStillUnnamed(callId, entry, key, countryCode)) return@launch
+                    val liveCall = liveCall(callId) ?: return@launch
+                    Log.i("[Contact Match] Call $callId matches ${match.displayName} (directory search)")
+                    update(liveCall, listOf(match))
+                }
+            },
+            SERVER_MATCH_WAIT_MS
+        )
     }
+
+    // As the web client's isStillUnnamed: the call is still in progress, still has the number, and
+    // nothing (a local or server match) has named it
+    private fun isStillUnnamed(callId: String, entry: CallMatches, key: String, countryCode: String): Boolean =
+        calls[callId] === entry &&
+            liveCall(callId) != null &&
+            ContactDirectoryRules.numberSearchKey(entry.number, countryCode) == key &&
+            entry.matches.value.isNullOrEmpty()
+
+    private fun liveCall(callId: String): Call? =
+        coreContext.core.calls.firstOrNull { it.callLog.callId == callId && it.state !in endedStates }
 
     /**
      * The directory contact with the number, searched for on the gateway
      * (DirectoriesService.searchContactByNumber) in the directories whose fetched contacts may be
-     * incomplete. Null at once if the number isn't searched for or every directory was fetched in
-     * full. One search per number (in E.164 form) is shared by live calls and call history until the
-     * directory contacts reload; a failed one throws, and is tried again next time.
+     * incomplete. Null at once if every directory was fetched in full. One search per number (by
+     * [key], its E.164 form) is shared until the directory contacts reload; a search where any
+     * directory failed isn't kept, so it's tried again next time.
      */
-    suspend fun findDirectoryContactOnServer(
+    private suspend fun findDirectoryContactOnServer(
+        key: String,
         number: String,
         countryCode: String
     ): Pair<ContactDirectoryModel, ContactItemModel>? {
-        val key = ContactDirectoryRules.numberSearchKey(number, countryCode) ?: return null
-        // Not context: call history can search before this service has started
-        val appContext = coreContext.context
         if (ContactDirectoryRules.partlyFetchedDirectories(
-                UserGroupService.getInstance(appContext).currentDirectoryContacts()
+                UserGroupService.getInstance(context).currentDirectoryContacts()
             ).isEmpty()
         ) {
             return null
         }
 
-        val search = withContext(Dispatchers.Main) {
-            serverSearches.getOrPut(key) {
-                Log.i("[Contact Match] Searching the directories for $number")
-                coreContext.coroutineScope.async {
-                    DirectoriesService.getInstance(appContext).searchContactByNumber(number, countryCode)
-                        .also { found ->
-                            Log.i(
-                                "[Contact Match] Directory search for $number " +
-                                    if (found != null) "found contact ${found.second.id}" else "found no contact"
-                            )
-                        }
-                }
+        val search = serverSearches.getOrPut(key) {
+            Log.i("[Contact Match] Searching the directories for $number")
+            coreContext.coroutineScope.async {
+                DirectoriesService.getInstance(context).searchContactByNumber(number, countryCode)
+                    .also { result ->
+                        Log.i(
+                            "[Contact Match] Directory search for $number " +
+                                (result.found?.let { "found contact ${it.second.id}" } ?: "found no contact") +
+                                if (result.failed) " (a directory's search failed)" else ""
+                        )
+                    }
             }
         }
-        return try {
+        val result = try {
             search.await()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            withContext(Dispatchers.Main) {
-                if (serverSearches[key] === search) serverSearches.remove(key)
-            }
-            throw e
+            Log.e("[Contact Match] Searching the directories for $number failed", e)
+            if (serverSearches[key] === search) serverSearches.remove(key)
+            return null
         }
+        // Don't keep a miss that may only be down to a failed search
+        if (result.failed && serverSearches[key] === search) serverSearches.remove(key)
+        return result.found
     }
 
     private val endedStates = setOf(Call.State.End, Call.State.Error, Call.State.Released)

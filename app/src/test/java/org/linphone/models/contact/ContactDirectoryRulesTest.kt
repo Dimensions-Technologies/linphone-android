@@ -454,6 +454,33 @@ class ContactDirectoryRulesTest {
     }
 
     @Test
+    fun `the personal directory is fetched 1000 contacts at a time, as the web client`() {
+        val personalTyped = directory("Personal").copy(type = "PersonalContactDirectory")
+        val users = directory("Users").copy(type = "UserContactDirectory")
+
+        assertEquals(1000, ContactDirectoryRules.fetchedContactsLimit(personalTyped))
+        assertEquals(100, ContactDirectoryRules.fetchedContactsLimit(directory("Shared")))
+        assertEquals(100, ContactDirectoryRules.fetchedContactsLimit(users))
+    }
+
+    @Test
+    fun `a personal directory may hold more contacts only once 1000 were fetched`() {
+        // WI 37871: 100 personal contacts is a full list, not a truncated one
+        val personalTyped = directory("Personal").copy(type = "PersonalContactDirectory")
+
+        assertEquals(
+            emptyList<ContactDirectoryModel>(),
+            ContactDirectoryRules.partlyFetchedDirectories(listOf(personalTyped to contacts(999)))
+        )
+        assertEquals(
+            listOf(personalTyped),
+            ContactDirectoryRules.partlyFetchedDirectories(
+                listOf(personalTyped to contacts(ContactDirectoryRules.PERSONAL_FETCHED_CONTACTS_LIMIT))
+            )
+        )
+    }
+
+    @Test
     fun `a number is searched for without its country code or trunk prefix`() {
         // Bug 37258: a contact stored either way contains the national significant number
         assertEquals("1617864367", ContactDirectoryRules.numberSearchText("01617864367", "GB"))

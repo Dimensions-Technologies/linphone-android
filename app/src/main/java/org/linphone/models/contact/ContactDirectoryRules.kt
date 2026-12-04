@@ -17,8 +17,16 @@ object ContactDirectoryRules {
     const val PERSONAL_DIRECTORY_NAME = "Personal"
     const val CONTRIBUTOR_ROLE = "customer.directories.contributor"
 
-    // How many contacts are fetched per directory, as on the web client (maxrecords=100)
+    // How many contacts are fetched per directory, as on the web client (maxrecords=100). Also the
+    // most a gateway search returns.
     const val FETCHED_CONTACTS_LIMIT = 100
+
+    // How many contacts of the user's own personal directory are fetched, as on the web client: the
+    // most the gateway returns in one request. The realtime call match never searches personal
+    // directories, so only the contacts held locally can name a call (WI 37871).
+    const val PERSONAL_FETCHED_CONTACTS_LIMIT = 1000
+
+    private const val PERSONAL_DIRECTORY_TYPE = "PersonalContactDirectory"
 
     // Numbers shorter than this (e.g. extensions) are never searched for, as toE164 leaves them as is
     private const val MIN_SEARCHED_DIGITS = 5
@@ -30,7 +38,16 @@ object ContactDirectoryRules {
     private val excludedDirectoryTypes = setOf("HubspotContactDirectory")
 
     // Not shown as groups besides the Personal directory itself
-    private val unlistedDirectoryTypes = setOf("PersonalContactDirectory", "UserContactDirectory")
+    private val unlistedDirectoryTypes = setOf(PERSONAL_DIRECTORY_TYPE, "UserContactDirectory")
+
+    /**
+     * How many of the directory's contacts are fetched and held locally, as the web client's
+     * pageSizeOf: PERSONAL_FETCHED_CONTACTS_LIMIT for a personal directory, else
+     * FETCHED_CONTACTS_LIMIT. /users/me only lists the user's own personal directory, so this never
+     * fetches anyone else's.
+     */
+    fun fetchedContactsLimit(directory: ContactDirectoryModel): Int =
+        if (directory.type == PERSONAL_DIRECTORY_TYPE) PERSONAL_FETCHED_CONTACTS_LIMIT else FETCHED_CONTACTS_LIMIT
 
     fun findPersonalDirectory(directories: List<ContactDirectoryModel>): ContactDirectoryModel? =
         directories.firstOrNull { it.name == PERSONAL_DIRECTORY_NAME && it.type !in excludedDirectoryTypes }
@@ -199,8 +216,8 @@ object ContactDirectoryRules {
     }
 
     /**
-     * The directories whose fetched contacts may be incomplete: the fetch stops at
-     * FETCHED_CONTACTS_LIMIT, so a directory that returned that many may hold more. A directory that
+     * The directories whose fetched contacts may be incomplete: the fetch stops at the directory's
+     * fetchedContactsLimit, so a directory that returned that many may hold more. A directory that
      * returned fewer was fetched in full, so a number missing from it isn't in it. Excluded types
      * (e.g. HubSpot) are left out, as they're never matched.
      */
@@ -208,7 +225,7 @@ object ContactDirectoryRules {
         directories: List<Pair<ContactDirectoryModel, List<ContactItemModel>>>
     ): List<ContactDirectoryModel> = directories
         .filter { (directory, contacts) ->
-            directory.type !in excludedDirectoryTypes && contacts.size >= FETCHED_CONTACTS_LIMIT
+            directory.type !in excludedDirectoryTypes && contacts.size >= fetchedContactsLimit(directory)
         }
         .map { it.first }
 
