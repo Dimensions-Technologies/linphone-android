@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.linphone.LinphoneApplication.Companion.coreContext
 import org.linphone.R
 import org.linphone.activities.*
+import org.linphone.activities.main.presence.PresencePickerRules
 import org.linphone.activities.main.presence.viewmodels.PresenceEditorViewModel
 import org.linphone.authentication.AuthStateManager
 import org.linphone.databinding.FragmentPresenceEditorBinding
@@ -181,8 +182,13 @@ class PresenceEditorFragment : GenericFragment<FragmentPresenceEditorBinding>() 
                 id: Long
             ) {
                 val selectedItem = parent.getItemAtPosition(position) as PresenceProfile
+                val shownId = viewModel.presenceProfile.value?.id
                 viewModel.presenceProfile.value = selectedItem
-                viewModel.applyPresence()
+                // Filling the list (which shows the first profile while no presence is known) and
+                // catching up with the current presence aren't picks, so aren't saved
+                if (PresencePickerRules.isUserPick(shownId, selectedItem.id)) {
+                    viewModel.applyPresence()
+                }
             }
         }
     }

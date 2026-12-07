@@ -156,7 +156,7 @@ class PresenceEditorViewModel : ViewModel() {
                         selectedProfile.hideFromSelection
                     )
 
-                    presenceService.setPresenceState(userId, setPresenceModel)
+                    presenceService.setPresenceState(userId, setPresenceModel, selectedProfile)
                 }
             }
         } catch (e: Exception) {
