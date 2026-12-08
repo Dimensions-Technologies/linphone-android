@@ -476,30 +476,6 @@ open class RealtimeBaseService(private val context: Context, private val hubSuff
         }
     }
 
-    /**
-     * Sends a subscription's subscribe request again, so the server sends its current state again,
-     * as the web client does when presence it subscribed to never arrived. Only a subscription
-     * that's subscribed on a connected hub is sent; anything else is left as it is.
-     */
-    fun refreshSubscription(eventType: RealtimeEventType, id: String) {
-        val key = subscriptionKey(eventType, id)
-        val subscription = subscriptions[key]
-        if (subscription == null || subscription.subscriptionState != SubscriptionState.Subscribed || !isConnected) {
-            Log.d("Not refreshing $key: ${subscription?.subscriptionState}, connected: $isConnected")
-            return
-        }
-
-        try {
-            Log.d("Refreshing subscription $key")
-            invoke("subscribe", subscription.requestInfo).subscribe(
-                { Log.d("Subscription $key refreshed.") },
-                { e -> Log.w("Refreshing subscription $key failed: $e") }
-            )
-        } catch (e: Exception) {
-            Log.w("Refreshing subscription $key failed: $e")
-        }
-    }
-
     suspend fun removeSubscription(
         eventType: RealtimeEventType,
         selector: String,

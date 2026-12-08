@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import io.reactivex.rxjava3.core.Observable
-import io.reactivex.rxjava3.schedulers.Schedulers
 import io.reactivex.rxjava3.subjects.PublishSubject
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +17,6 @@ import org.linphone.LinphoneApplication.Companion.coreContext
 import org.linphone.R
 import org.linphone.authentication.AuthStateManager
 import org.linphone.models.AuthenticatedUser
-import org.linphone.models.realtime.PresenceProfile
 import org.linphone.models.realtime.RealtimeEventPresence
 import org.linphone.models.realtime.RealtimeEventType
 import org.linphone.models.realtime.SetPresenceModel
@@ -67,7 +65,7 @@ class PresenceService(val context: Context) : DefaultLifecycleObserver {
             val result: Observable<Optional<PresenceEventData>>
 
             if (user.id.toString() != AuthenticatedUser.UNINTIALIZED_AUTHENTICATEDUSER) {
-                result = withMissingPresenceWatchdog(user.id.toString())
+                result = getUserPresenceStream(user.id.toString())
                     .map {
                         Optional.of(it)
                     }
@@ -97,30 +95,7 @@ class PresenceService(val context: Context) : DefaultLifecycleObserver {
         )
     }
 
-    /**
-     * The user's own presence stream, which asks the server again while no presence has arrived
-     * for them (see [MissingPresenceRules]). It's on this stream rather than where the stream is
-     * made, so it still works when a contacts list subscribed to the user's own id first. The
-     * watchdog is disposed with the stream.
-     */
-    private fun withMissingPresenceWatchdog(userId: String): Observable<PresenceEventData> =
-        getUserPresenceStream(userId).publish { presence ->
-            val watchdog = MissingPresenceRules.retries(presence.map { true }, Schedulers.computation())
-                .doOnNext { attempt ->
-                    Log.i("No presence received yet for $userId, asking again ($attempt)")
-                    realtimeUserService.refreshSubscription(RealtimeEventType.PresenceEvent, userId)
-                }
-                .ignoreElements()
-                .toObservable<PresenceEventData>()
-
-            Observable.merge(presence, watchdog)
-        }
-
-    /**
-     * Saves the user's presence. [profile] is the profile saved, shown once the save succeeds
-     * until the server's next presenceEvent, which the server doesn't always send.
-     */
-    fun setPresenceState(userId: String, presence: SetPresenceModel, profile: PresenceProfile) {
+    fun setPresenceState(userId: String, presence: SetPresenceModel) {
         apiClient.getUCGatewayService().doSetPresence(userId, presence)
             .enqueue(object : Callback<Void> {
                 override fun onFailure(call: Call<Void>, t: Throwable) {
@@ -134,13 +109,6 @@ class PresenceService(val context: Context) : DefaultLifecycleObserver {
                     try {
                         if (response.isSuccessful) {
                             Log.i("Presence update succeeded")
-                            val saved = SavedPresenceRules.presence(
-                                profile,
-                                presence,
-                                presenceStreams.current(userId)
-                            )
-                            Log.i("Showing saved presence ${saved.stateName} until the server sends one")
-                            presenceStreams.deliver(userId, saved)
                         } else {
                             Log.i("Presence update failed with ${response.code()}")
                             Toast.makeText(
