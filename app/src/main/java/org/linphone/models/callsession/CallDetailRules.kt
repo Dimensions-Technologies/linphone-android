@@ -96,6 +96,18 @@ object CallDetailRules {
         return index.coerceAtLeast(0)
     }
 
+    /** The segment of the history row's leg (a transfer or a consult makes one per leg), as the web
+     * client (ADO 37844) - else, without a leg or with one the session doesn't have, the default. */
+    fun segmentIndexFor(session: CallSession, connectionId: String?): Int {
+        if (!connectionId.isNullOrEmpty()) {
+            val index = session.calls.orEmpty().indexOfFirst { call ->
+                call.conns.orEmpty().any { it.connId == connectionId }
+            }
+            if (index != -1) return index
+        }
+        return defaultSegmentIndex(session)
+    }
+
     /** The recording to analyse for a segment: the first of its answered connections. */
     fun bestRecordingId(segment: CallSegment?): String? = segment?.conns.orEmpty()
         .filter { it.answered }

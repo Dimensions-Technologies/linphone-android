@@ -686,6 +686,7 @@ internal fun MasterCallLogsFragment.navigateToRecordingPlayback(slidingPane: Sli
 internal fun MasterCallLogsFragment.navigateToCallDetail(
     slidingPane: SlidingPaneLayout,
     documentId: String,
+    connectionId: String? = null,
     voicemailBoxId: String? = null,
     voicemailMediaId: String? = null,
     autoPlay: Boolean = false
@@ -694,7 +695,7 @@ internal fun MasterCallLogsFragment.navigateToCallDetail(
         val navHostFragment = childFragmentManager.findFragmentById(R.id.history_nav_container) as NavHostFragment
         navHostFragment.navController.navigate(
             R.id.action_global_callDetailFragment,
-            CallDetailFragment.arguments(documentId, voicemailBoxId, voicemailMediaId, autoPlay),
+            CallDetailFragment.arguments(documentId, connectionId, voicemailBoxId, voicemailMediaId, autoPlay),
             popupTo(R.id.callDetailFragment, true)
         )
         if (!slidingPane.isOpen) slidingPane.openPane()

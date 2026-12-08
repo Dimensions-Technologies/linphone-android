@@ -84,8 +84,9 @@ class CallDetailViewModel : ViewModel() {
 
     private val countryCode get() = PhoneFormatterService.getInstance(context).getPbxCountryCode()
 
-    /** Loads the call, once. With a voicemail, its message plays instead of the recordings. */
-    fun load(documentId: String, voicemailBoxId: String?, voicemailMediaId: String?) {
+    /** Loads the call, once, showing the segment of the history row's leg (connectionId) when given.
+     * With a voicemail, its message plays instead of the recordings. */
+    fun load(documentId: String, connectionId: String?, voicemailBoxId: String?, voicemailMediaId: String?) {
         if (this.documentId == documentId) return
         this.documentId = documentId
 
@@ -105,7 +106,7 @@ class CallDetailViewModel : ViewModel() {
                     response.body()?.data ?: throw Exception("No session")
                 }
                 this@CallDetailViewModel.session = session
-                segmentIndex = CallDetailRules.defaultSegmentIndex(session)
+                segmentIndex = CallDetailRules.segmentIndexFor(session, connectionId)
 
                 licence = LicenceService.getLicence()
                 canPlayRecordings = try {

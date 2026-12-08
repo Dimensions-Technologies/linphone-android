@@ -118,6 +118,7 @@ class CallDetailFragment : GenericFragment<FragmentCallDetailBinding>() {
         val args = requireArguments()
         viewModel.load(
             args.getString(ARG_DOCUMENT_ID).orEmpty(),
+            args.getString(ARG_CONNECTION_ID),
             args.getString(ARG_VOICEMAIL_BOX_ID),
             args.getString(ARG_VOICEMAIL_MEDIA_ID)
         )
@@ -282,6 +283,7 @@ class CallDetailFragment : GenericFragment<FragmentCallDetailBinding>() {
 
     companion object {
         const val ARG_DOCUMENT_ID = "documentId"
+        const val ARG_CONNECTION_ID = "connectionId"
         const val ARG_VOICEMAIL_BOX_ID = "voicemailBoxId"
         const val ARG_VOICEMAIL_MEDIA_ID = "voicemailMediaId"
         const val ARG_AUTO_PLAY = "autoPlay"
@@ -290,11 +292,13 @@ class CallDetailFragment : GenericFragment<FragmentCallDetailBinding>() {
 
         fun arguments(
             documentId: String,
+            connectionId: String? = null,
             voicemailBoxId: String? = null,
             voicemailMediaId: String? = null,
             autoPlay: Boolean = false
         ) = bundleOf(
             ARG_DOCUMENT_ID to documentId,
+            ARG_CONNECTION_ID to connectionId,
             ARG_VOICEMAIL_BOX_ID to voicemailBoxId,
             ARG_VOICEMAIL_MEDIA_ID to voicemailMediaId,
             ARG_AUTO_PLAY to autoPlay

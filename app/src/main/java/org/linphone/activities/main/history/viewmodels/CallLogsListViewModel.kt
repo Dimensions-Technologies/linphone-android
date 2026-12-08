@@ -98,9 +98,10 @@ class CallLogsListViewModel : ViewModel() {
         MutableLiveData<Event<CallHistoryItemViewModel>>()
     }
 
-    // The document id of the call whose details to open
-    val viewDetailsEvent: MutableLiveData<Event<String>> by lazy {
-        MutableLiveData<Event<String>>()
+    // The document id of the call whose details to open, and the connection id of the row's leg - each leg
+    // of a session (a transfer, a consult) is a row of its own, and the details show that leg (ADO 37844)
+    val viewDetailsEvent: MutableLiveData<Event<Pair<String, String?>>> by lazy {
+        MutableLiveData<Event<Pair<String, String?>>>()
     }
 
     val addContactEvent: MutableLiveData<Event<CallHistoryItemViewModel>> by lazy {
@@ -538,7 +539,7 @@ class CallLogsListViewModel : ViewModel() {
     fun viewDetails() {
         val documentId = menuCallDocumentId.value ?: return
         hideContextMenu(false)
-        viewDetailsEvent.value = Event(documentId)
+        viewDetailsEvent.value = Event(documentId to menuEntry?.call?.call?.connectionId?.ifEmpty { null })
     }
 
     fun addContact(call: CallHistoryItemViewModel) {
