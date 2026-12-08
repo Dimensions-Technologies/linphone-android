@@ -378,14 +378,21 @@ class MasterCallLogsFragment : MasterFragment<HistoryMasterFragmentBinding, Call
             viewLifecycleOwner
         ) { it ->
             it.consume { call ->
-                navigateToCallDetail(binding.slidingPane, call.call.documentId, autoPlay = true)
+                navigateToCallDetail(
+                    binding.slidingPane,
+                    call.call.documentId,
+                    call.call.connectionId,
+                    autoPlay = true
+                )
             }
         }
 
         listViewModel.viewDetailsEvent.observe(
             viewLifecycleOwner
         ) {
-            it.consume { documentId -> navigateToCallDetail(binding.slidingPane, documentId) }
+            it.consume { (documentId, connectionId) ->
+                navigateToCallDetail(binding.slidingPane, documentId, connectionId)
+            }
         }
 
         listViewModel.addContactEvent.observe(
@@ -497,7 +504,7 @@ class MasterCallLogsFragment : MasterFragment<HistoryMasterFragmentBinding, Call
             it.consume { (documentId, boxId, mediaId) ->
                 // The voicemail plays there instead, so take it out of the list's player
                 stopVoicemail()
-                navigateToCallDetail(binding.slidingPane, documentId, boxId, mediaId)
+                navigateToCallDetail(binding.slidingPane, documentId, voicemailBoxId = boxId, voicemailMediaId = mediaId)
             }
         }
 

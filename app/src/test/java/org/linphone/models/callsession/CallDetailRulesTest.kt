@@ -66,6 +66,21 @@ class CallDetailRulesTest {
     }
 
     @Test
+    fun `the segment shown for a history row is its leg's, else the default`() {
+        fun leg(connId: String, answered: Boolean) = CallSegment(
+            answered = answered,
+            conns = listOf(CallConnection(connId = connId, answered = answered))
+        )
+        val session = CallSession(calls = listOf(leg("a", true), leg("b", true), leg("c", false)))
+
+        assertEquals(1, CallDetailRules.segmentIndexFor(session, "b"))
+        assertEquals(2, CallDetailRules.segmentIndexFor(session, "c"))
+        assertEquals(0, CallDetailRules.segmentIndexFor(session, "missing"))
+        assertEquals(0, CallDetailRules.segmentIndexFor(session, null))
+        assertEquals(0, CallDetailRules.segmentIndexFor(session, ""))
+    }
+
+    @Test
     fun `the recording analysed is the first of an answered connection`() {
         val call = CallSegment(
             conns = listOf(
