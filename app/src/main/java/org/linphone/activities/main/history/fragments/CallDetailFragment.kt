@@ -10,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
 import androidx.databinding.DataBindingUtil
 import androidx.lifecycle.ViewModelProvider
@@ -33,7 +34,9 @@ import org.linphone.activities.main.history.viewmodels.CallDetailViewModel
 import org.linphone.activities.main.history.viewmodels.RecordingInfoViewModel
 import org.linphone.databinding.FragmentCallDetailBinding
 import org.linphone.databinding.RecordingInfoCellBinding
+import org.linphone.activities.navigateToDirectoryContactEditor
 import org.linphone.models.callsession.CallDetailTab
+import org.linphone.services.DirectoriesService
 import org.linphone.utils.Log
 
 /** The call detail page (see CallDetailViewModel), in the call history's side pane. */
@@ -70,6 +73,7 @@ class CallDetailFragment : GenericFragment<FragmentCallDetailBinding>() {
         binding.viewModel = viewModel
 
         binding.close.setOnClickListener { goBack() }
+        binding.addContact.setOnClickListener { viewModel.addContactNumber.value?.let { addContact(it) } }
 
         adapter = CallDetailAdapter { text -> copy(text) }
         val layoutManager = LinearLayoutManager(requireContext())
@@ -265,6 +269,22 @@ class CallDetailFragment : GenericFragment<FragmentCallDetailBinding>() {
         }
         scroller.targetPosition = position
         binding.rows.layoutManager?.startSmoothScroll(scroller)
+    }
+
+    // Adds the number to a contact directory, as the history row's Add contact: the only one the user can
+    // contribute to, or the one they pick (Personal first)
+    private fun addContact(number: String) {
+        val directories = DirectoriesService.getInstance(requireContext()).contributorDirectories()
+        when (directories.size) {
+            0 -> return
+            1 -> navigateToDirectoryContactEditor(directories[0].id, phoneNumber = number)
+            else -> AlertDialog.Builder(requireContext())
+                .setTitle(R.string.contact_directory_choose_directory)
+                .setItems(directories.map { it.name }.toTypedArray()) { _, which ->
+                    navigateToDirectoryContactEditor(directories[which].id, phoneNumber = number)
+                }
+                .show()
+        }
     }
 
     private fun copy(text: String) {
