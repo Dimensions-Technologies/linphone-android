@@ -244,8 +244,9 @@ class DirectoriesService(val context: Context) : DefaultLifecycleObserver {
                 Log.e("Failed to create contact::${response.code()}")
                 return null
             }
-            UserGroupService.getInstance(context).fetchUserGroups()
-            response.body()?.withDirectoryId(request.directoryId)
+            val created = response.body()?.withDirectoryId(request.directoryId)
+            refreshAfterSave(created)
+            created
         } catch (e: Exception) {
             Log.e("Failed to create contact", e)
             null
@@ -276,12 +277,25 @@ class DirectoriesService(val context: Context) : DefaultLifecycleObserver {
                 Log.e("Failed to update contact ${request.id}::${response.code()}")
                 return null
             }
-            UserGroupService.getInstance(context).fetchUserGroups()
-            response.body()?.withDirectoryId(request.directoryId)
+            val updated = response.body()?.withDirectoryId(request.directoryId)
+            refreshAfterSave(updated)
+            updated
         } catch (e: Exception) {
             Log.e("Failed to update contact ${request.id}", e)
             null
         }
+    }
+
+    // The saved contact goes into the loaded contacts at once: fetched straight after the save, the
+    // gateway's list can still be the one from before it. Fetched in full if the gateway didn't return it.
+    private fun refreshAfterSave(saved: ContactItemModel?) {
+        val userGroupService = UserGroupService.getInstance(context)
+        if (saved == null || saved.id.isEmpty()) {
+            userGroupService.fetchUserGroups()
+            return
+        }
+        userGroupService.applySavedContact(saved)
+        userGroupService.fetchUserGroups(includeDirectories = false)
     }
 
     /** Deletes a contact and refreshes the contact groups. Returns false if the gateway call failed. */
@@ -296,7 +310,9 @@ class DirectoriesService(val context: Context) : DefaultLifecycleObserver {
                 Log.e("Failed to delete contact $contactId::${response.code()}")
                 return false
             }
-            UserGroupService.getInstance(context).fetchUserGroups()
+            val userGroupService = UserGroupService.getInstance(context)
+            userGroupService.applyDeletedContact(directoryId, contactId)
+            userGroupService.fetchUserGroups(includeDirectories = false)
             true
         } catch (e: Exception) {
             Log.e("Failed to delete contact $contactId", e)

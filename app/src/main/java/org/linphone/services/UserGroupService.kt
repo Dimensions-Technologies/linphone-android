@@ -157,10 +157,53 @@ class UserGroupService(val context: Context) : DefaultLifecycleObserver {
     val directoryContacts: Observable<List<Pair<ContactDirectoryModel, List<ContactItemModel>>>> =
         directoryContactsSubject.map { it }
 
-    fun fetchUserGroups() {
+    /**
+     * Fetches the groups again. includeDirectories false leaves the directory contacts as they are:
+     * after a contact is saved or deleted they're changed locally instead (see applySavedContact), as
+     * the gateway's list can still be the one from before the change.
+     */
+    fun fetchUserGroups(includeDirectories: Boolean = true) {
         fetchTenantUserGroups()
         fetchPersonalUserGroups()
-        fetchDirectoryGroups()
+        if (includeDirectories) fetchDirectoryGroups()
+    }
+
+    /** Puts a created or updated contact into its directory's loaded contacts, as the web client does. */
+    fun applySavedContact(contact: ContactItemModel) {
+        changeDirectoryContacts(contact.directoryId) { contacts ->
+            if (contacts.any { it.id == contact.id }) {
+                contacts.map { if (it.id == contact.id) contact else it }
+            } else {
+                contacts + contact
+            }
+        }
+    }
+
+    /** Takes a deleted contact out of its directory's loaded contacts, as the web client does. */
+    fun applyDeletedContact(directoryId: String, contactId: String) {
+        changeDirectoryContacts(directoryId) { contacts -> contacts.filterNot { it.id == contactId } }
+    }
+
+    private fun changeDirectoryContacts(
+        directoryId: String,
+        change: (List<ContactItemModel>) -> List<ContactItemModel>
+    ) {
+        scope.launch {
+            val loaded = directoryContactsSubject.value.orEmpty().map { (directory, contacts) ->
+                directory to if (directory.id == directoryId) change(contacts) else contacts
+            }
+            val changed = loaded.firstOrNull { it.first.id == directoryId } ?: return@launch
+            directoryContactsSubject.onNext(loaded)
+            directoryGroupsSubject.onNext(
+                directoryGroupsSubject.value.orEmpty().map { group ->
+                    if (group.directory?.id == directoryId) {
+                        directoryGroup(changed.first, changed.second)
+                    } else {
+                        group
+                    }
+                }
+            )
+        }
     }
 
     // Contact directories are listed as groups alongside the user groups, as on the web client.

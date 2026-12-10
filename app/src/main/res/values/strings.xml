@@ -1184,6 +1184,10 @@
     <!-- Call detail page -->
     <string name="call_detail_view">View call details</string>
     <string name="call_detail_close">Close</string>
+    <string name="call_detail_call_back">Call back</string>
+    <string name="call_detail_add_contact">Add to contacts</string>
+    <string name="call_detail_add_favourite">Add to favourites</string>
+    <string name="call_detail_remove_favourite">Remove from favourites</string>
     <string name="call_detail_loading_failed">Couldn\'t load the call details.</string>
     <string name="call_detail_tab_overview">Overview</string>
     <string name="call_detail_tab_transcription">Transcription</string>
