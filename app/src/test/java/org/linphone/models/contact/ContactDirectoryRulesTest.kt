@@ -681,4 +681,44 @@ class ContactDirectoryRulesTest {
         )
         assertEquals(none, ContactDirectoryRules.withAvatarUrl(none, "https://resource.xarios.dev", 7))
     }
+
+    @Test
+    fun `lists a number once when several phone fields hold it`() {
+        assertEquals(
+            listOf("07977502880"),
+            ContactDirectoryRules.uniquePhoneNumbers(listOf("07977502880", "07977502880", "07977502880"), "GB")
+        )
+    }
+
+    @Test
+    fun `treats national, international and spaced spellings of one number as the same`() {
+        assertEquals(
+            listOf("07977 502880"),
+            ContactDirectoryRules.uniquePhoneNumbers(listOf("07977 502880", "+447977502880", "07977-502-880"), "GB")
+        )
+    }
+
+    @Test
+    fun `keeps different phone numbers in field order`() {
+        assertEquals(
+            listOf("07977502880", "01234567890"),
+            ContactDirectoryRules.uniquePhoneNumbers(listOf("07977502880", "01234567890", "07977502880"), "GB")
+        )
+    }
+
+    @Test
+    fun `drops blank phone numbers`() {
+        assertEquals(
+            listOf("201"),
+            ContactDirectoryRules.uniquePhoneNumbers(listOf("", "  ", null, "201"), "GB")
+        )
+    }
+
+    @Test
+    fun `matches short extensions and feature codes as written`() {
+        assertEquals(
+            listOf("201", "*72", "202"),
+            ContactDirectoryRules.uniquePhoneNumbers(listOf("201", "201", "*72", "*72", "202"), "GB")
+        )
+    }
 }
