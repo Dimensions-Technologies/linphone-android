@@ -441,6 +441,28 @@ object ContactDirectoryRules {
         }
     }
 
+    /**
+     * Drops blank values and numbers that dial the same place, keeping the first spelling of each,
+     * as the web client's uniquePhoneNumbers. Numbers are saved in E.164, but legacy contacts can
+     * hold one number in several phone fields written differently (07977 502880, +447977502880).
+     */
+    fun uniquePhoneNumbers(numbers: List<String?>, countryCode: String): List<String> {
+        val seen = mutableSetOf<String>()
+        val unique = mutableListOf<String>()
+
+        for (number in numbers) {
+            val value = number?.trim()
+            if (value.isNullOrEmpty()) continue
+
+            val key = toMatchable(value)?.let { toE164(it, countryCode) }
+                ?: value.replace(Regex("[\\s\\-().]"), "")
+            if (!seen.add(key)) continue
+
+            unique.add(value)
+        }
+        return unique
+    }
+
     private fun fieldOfType(directory: ContactDirectoryModel, type: String) =
         directory.fields.firstOrNull { it.definitionType == type }
 }

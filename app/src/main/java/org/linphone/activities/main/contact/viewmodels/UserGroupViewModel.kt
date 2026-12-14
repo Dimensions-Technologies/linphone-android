@@ -9,12 +9,14 @@ import org.linphone.core.SubscribePolicy
 import org.linphone.environment.DimensionsEnvironmentService
 import org.linphone.models.contact.CallAvatarRules
 import org.linphone.models.contact.ContactDirectoryModel
+import org.linphone.models.contact.ContactDirectoryRules
 import org.linphone.models.contact.ContactItemModel
 import org.linphone.models.contact.DirectoryFieldTypes
 import org.linphone.models.search.UserDataModel
 import org.linphone.models.usergroup.GroupUserSummaryModel
 import org.linphone.models.usergroup.UserGroupModel
 import org.linphone.services.DirectoriesService
+import org.linphone.services.PhoneFormatterService
 import org.linphone.services.PresenceService
 
 class UserGroupViewModel(
@@ -100,13 +102,17 @@ class UserGroupViewModel(
 
             friend.organization = fieldDictionary[ContactItemModel.ORGANIZATION] ?: ""
 
-            val phoneNumbers = arrayListOf<String>()
-            phoneNumbers.add(fieldDictionary[ContactItemModel.PHONE1] ?: "")
-            phoneNumbers.add(fieldDictionary[ContactItemModel.PHONE2] ?: "")
-            phoneNumbers.add(fieldDictionary[ContactItemModel.PHONE3] ?: "")
-            phoneNumbers.add(fieldDictionary[ContactItemModel.PHONE4] ?: "")
+            val phoneNumbers = ContactDirectoryRules.uniquePhoneNumbers(
+                listOf(
+                    fieldDictionary[ContactItemModel.PHONE1],
+                    fieldDictionary[ContactItemModel.PHONE2],
+                    fieldDictionary[ContactItemModel.PHONE3],
+                    fieldDictionary[ContactItemModel.PHONE4]
+                ),
+                PhoneFormatterService.getInstance(coreContext.context).getPbxCountryCode()
+            )
 
-            for (phoneNumber in phoneNumbers.filter { x -> x.isNotBlank() }) {
+            for (phoneNumber in phoneNumbers) {
                 val phoneNumberWithLabel = Factory.instance()
                     .createFriendPhoneNumber(
                         phoneNumber,
