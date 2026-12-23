@@ -19,7 +19,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
-import org.json.JSONObject;
 import org.linphone.services.UserService;
 import org.linphone.utils.Log;
 import androidx.annotation.AnyThread;
@@ -129,9 +128,9 @@ public class AuthStateManager {
         }
 
         if (response != null) {
-            if (response.accessToken != null) Log.Log.d("updateAfterAuthorization::access token: " + response.accessToken);
-            if (response.authorizationCode!= null) Log.Log.d("updateAfterAuthorization::authorization code: " + response.authorizationCode);
-            Log.Log.d("updateAfterAuthorization::response: " + response.jsonSerialize());
+            // Never the code or tokens themselves: the log is sent to support (ADO 38254)
+            Log.Log.d("updateAfterAuthorization::has access token: " + (response.accessToken != null)
+                    + ", has authorization code: " + (response.authorizationCode != null));
         }
 
         return replace(current, "updateAfterAuthorization");
@@ -143,9 +142,12 @@ public class AuthStateManager {
             @Nullable TokenResponse response,
             @Nullable AuthorizationException ex) {
 
-        JSONObject json = null;
-        if (response != null) json = response.jsonSerialize();
-        Log.Log.i(String.format("updateAfterTokenResponse::Response(%s)::Ex(%s)", json, ex));
+        // Never the tokens themselves: the log is sent to support (ADO 38254)
+        Log.Log.i(String.format("updateAfterTokenResponse::HasAccessToken(%s)::HasRefreshToken(%s)::Expires(%s)::Ex(%s)",
+                response != null && response.accessToken != null,
+                response != null && response.refreshToken != null,
+                response == null ? null : response.accessTokenExpirationTime,
+                ex));
 
         AuthState current = getCurrent();
 
@@ -253,7 +255,6 @@ public class AuthStateManager {
 
     private void updateObservable(@Nullable AuthState state, String caller) {
         var accessToken = state == null ? AuthenticatedUser.UNINTIALIZED_ACCESS_TOKEN : state.getAccessToken();
-        Log.Log.d("AuthStateManager.updateObservable:Access token: " + accessToken);
 
         AuthenticatedUser user = AuthenticatedUser.Companion.fromToken(accessToken);
         Log.Log.d("AuthStateManager.updateObservable:User:ID(" + user.getId() + ")::Name(" + user.getName() + ")");
