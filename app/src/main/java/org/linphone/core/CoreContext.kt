@@ -695,6 +695,7 @@ class CoreContext(
     }
 
     private fun registerSipEndpoint(userDevice: UserDevice) {
+        Log.i("[Context] RegisterSipEndpoint::$userDevice")
         if (userDevice.hasCredentials()) {
             setAudioPayloadTypes(userDevice)
             setVideoPayloadTypes(userDevice)

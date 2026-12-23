@@ -35,10 +35,10 @@ class AuthAuthenticator(
         }
 
         Log.i("authenticate($requestUid) - REQUEST: " + response.request.url)
-        Log.i("authenticate($requestUid) - AUTH Using refresh token: " + authState.refreshToken)
-        Log.i("authenticate($requestUid) - AUTH ID token: " + authState.idToken)
+        // Never the tokens themselves: the log is sent to support (ADO 38254)
         Log.i(
-            "authenticate($requestUid) - AUTH access token: " + authState.accessToken + " exp:" + authState.accessTokenExpirationTime
+            "authenticate($requestUid) - AUTH has refresh token: ${authState.refreshToken != null}, " +
+                "has access token: ${authState.accessToken != null}, exp:${authState.accessTokenExpirationTime}"
         )
 
         val authService = authServiceProvider()
@@ -54,7 +54,7 @@ class AuthAuthenticator(
                 }
 
                 Log.i(
-                    "authenticate($requestUid) - AUTH performActionWithFreshTokens $accessToken, isRefreshingToken= $isRefreshingToken"
+                    "authenticate($requestUid) - AUTH performActionWithFreshTokens has access token: ${accessToken != null}, isRefreshingToken= $isRefreshingToken"
                 )
 
                 if (isRefreshingToken) {
@@ -67,7 +67,7 @@ class AuthAuthenticator(
                 }
 
                 Log.d(
-                    "performActionWithFreshTokens::Url(${response.request.url})::Token($accessToken)"
+                    "performActionWithFreshTokens::Url(${response.request.url})"
                 )
                 val responseWithAuth = response.request.newBuilder()
                     .header("Authorization", "Bearer $accessToken")

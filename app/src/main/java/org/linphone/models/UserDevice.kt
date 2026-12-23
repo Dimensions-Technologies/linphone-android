@@ -61,4 +61,11 @@ data class UserDevice(
             sipUserPassword.isNotBlank() &&
             (sipRealm.isNotBlank() || sipOutboundProxy.isNotBlank())
     }
+
+    /** What identifies the device in the log, which is sent to support: only whether there's a password (ADO 38254). */
+    override fun toString(): String {
+        return "UserDevice(deviceId=$deviceId, sipUsername=$sipUsername, sipRealm=$sipRealm, " +
+            "remoteSipHost=$remoteSipHost, sipOutboundProxy=$sipOutboundProxy, sipTransport=$sipTransport, " +
+            "hasSipPassword=${!sipUserPassword.isNullOrBlank()})"
+    }
 }

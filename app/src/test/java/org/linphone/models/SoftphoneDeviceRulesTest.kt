@@ -27,6 +27,15 @@ class SoftphoneDeviceRulesTest {
     )
 
     @Test
+    fun `a device is logged with what identifies it but not its password`() {
+        val logged = device(sipPassword = "sip-secret").toString()
+        assertFalse(logged, logged.contains("sip-secret"))
+        assertTrue(logged, logged.contains("sipUsername=1040"))
+        assertTrue(logged, logged.contains("hasSipPassword=true"))
+        assertTrue(device(sipPassword = "").toString().contains("hasSipPassword=false"))
+    }
+
+    @Test
     fun `no device is configured when the devices API returns an empty list`() {
         assertTrue(SoftphoneDeviceRules.noDeviceConfigured(emptyList()))
     }

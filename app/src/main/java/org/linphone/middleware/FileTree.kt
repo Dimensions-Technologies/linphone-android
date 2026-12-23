@@ -22,6 +22,7 @@ import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.linphone.utils.Log
+import org.linphone.utils.LogRedaction
 import timber.log.Timber
 
 typealias LogElement = Triple<String, Int, String?>
@@ -122,7 +123,7 @@ class FileTree(val context: Context) : Timber.Tree() {
     }
 
     override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
-        logBuffer.onNext(LogElement(LOG_LINE_TIME_FORMAT.format(Date()), priority, message))
+        logBuffer.onNext(LogElement(LOG_LINE_TIME_FORMAT.format(Date()), priority, LogRedaction.redact(message)))
     }
 
     fun flush(oncomplete: (() -> Unit)? = null) {
@@ -260,7 +261,9 @@ private fun zipAllLogs(logsFolder: String): File {
                 val entry = ZipEntry("$zipFileName${(if (file.isDirectory) "/" else "")}")
                 zos.putNextEntry(entry)
                 if (file.isFile) {
-                    file.inputStream().use { fis -> fis.copyTo(zos) }
+                    // Again here, as the log can hold lines from before credentials were kept out of it,
+                    // and the SIP library writes its own log files
+                    file.inputStream().use { fis -> LogRedaction.copyRedacted(fis, zos) }
                 }
             }
     }
